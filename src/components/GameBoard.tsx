@@ -27,6 +27,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   disabled,
 }) => {
   const isMenaceTurn = currentPlayer === menacePlayer && gameResult === null;
+  const humanPlayer: Player = menacePlayer === 'X' ? 'O' : 'X';
 
   return (
     <div className="flex flex-col items-center w-full max-w-md mx-auto bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl p-6 shadow-2xl shadow-cyan-950/20">
@@ -40,7 +41,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             ) : isMenaceTurn ? (
               <span className="text-amber-400 font-semibold animate-pulse">MENACE Thinking...</span>
             ) : (
-              <span className="text-cyan-400 font-semibold">Your Turn (X)</span>
+              <span className="text-cyan-400 font-semibold">Your Turn ({humanPlayer})</span>
             )}
           </span>
         </div>
@@ -101,14 +102,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
       {/* Result Banner / Play Again Button */}
       {gameResult !== null ? (
-        <div className="w-full mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div className="w-full mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between transition-all">
           <div className="text-base font-semibold">
             {gameResult === 'DRAW' ? (
               <span className="text-slate-300">🤝 It&apos;s a Draw!</span>
             ) : gameResult === menacePlayer ? (
-              <span className="text-amber-400">🤖 MENACE (O) Won!</span>
+              <span className="text-amber-400">🤖 MENACE ({menacePlayer}) Won!</span>
             ) : (
-              <span className="text-cyan-400">🎉 You (X) Won!</span>
+              <span className="text-cyan-400">🎉 You ({humanPlayer}) Won!</span>
             )}
           </div>
 
@@ -121,7 +122,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         </div>
       ) : (
         <div className="w-full mt-5 flex items-center justify-between text-xs text-slate-400">
-          <span>Click any numbered square (1-9) to play X</span>
+          <span>Click any numbered square (1-9) to play {humanPlayer}</span>
           <button
             onClick={onReset}
             className="text-slate-400 hover:text-slate-200 underline underline-offset-4 transition-colors"

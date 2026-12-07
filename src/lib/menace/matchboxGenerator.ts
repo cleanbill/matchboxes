@@ -1,27 +1,25 @@
-import { BoardState, Matchbox, Player } from './types';
+import { BoardState, Matchbox } from './types';
 import { getCanonicalRepresentation } from './symmetry';
 import { createEmptyBoard, evaluateGame, getTurnNumber, getValidMoves } from './boardUtils';
 
 /**
- * Donald Michie's standard initial bead counts per available cell based on MENACE's turn index:
- * - 1st move (Turn 1 for MENACE, board has 1 mark): 4 beads per empty cell
- * - 2nd move (Turn 2 for MENACE, board has 3 marks): 3 beads per empty cell
- * - 3rd move (Turn 3 for MENACE, board has 5 marks): 2 beads per empty cell
- * - 4th move (Turn 4 for MENACE, board has 7 marks): 1 bead per empty cell
+ * Flat initial bead count per legal move.
+ *
+ * This deliberately differs from Michie's original 4/3/2/1 schedule: giving every
+ * position the same amount of early exploration makes the simulation less sensitive
+ * to the exact opening schedule and keeps late-game boxes trainable.
  */
-export function getInitialBeadCount(menaceTurnIndex: number): number {
-  return 4; // Flat initial beads across the entire game tree gives MENACE equal early exploration
+export const INITIAL_BEADS_PER_MOVE = 4;
+
+export function getInitialBeadCount(): number {
+  return INITIAL_BEADS_PER_MOVE;
 }
 
-function registerMatchbox(
-  board: BoardState,
-  countMenace: number,
-  map: Record<string, Matchbox>
-): void {
+function registerMatchbox(board: BoardState, map: Record<string, Matchbox>): void {
   const { canonicalId, canonicalBoard } = getCanonicalRepresentation(board);
   if (map[canonicalId]) return;
 
-  const initialBeads = getInitialBeadCount(countMenace + 1);
+  const initialBeads = getInitialBeadCount();
   const beads: Record<number, number> = {};
   let totalBeads = 0;
 
@@ -42,23 +40,21 @@ function registerMatchbox(
 }
 
 /**
- * Generates all reachable, non-terminal canonical matchbox states for MENACE.
- * When MENACE plays as `menacePlayer` (default 'O'):
- * If 'O', MENACE moves when count('X') === count('O') + 1.
+ * Generates all reachable, non-terminal canonical matchbox states for both players.
+ *
+ * Both turn parities are generated so the same repository can drive Human-vs-MENACE,
+ * MENACE-vs-Random, MENACE-vs-Perfect and self-play. For a single side only half of
+ * the boxes would ever be visited.
  */
-export function generateMatchboxes(menacePlayer: Player = 'O'): Record<string, Matchbox> {
+export function generateMatchboxes(): Record<string, Matchbox> {
   const matchboxMap: Record<string, Matchbox> = {};
-  const opponentPlayer: Player = menacePlayer === 'X' ? 'O' : 'X';
 
   function dfs(currentBoard: BoardState) {
     const { result } = evaluateGame(currentBoard);
     if (result !== null) return;
 
-    const countMenace = currentBoard.filter((cell) => cell === menacePlayer).length;
-    const countOpponent = currentBoard.filter((cell) => cell === opponentPlayer).length;
-
     // Generate matchboxes for ALL non-terminal states to support Self-Play
-    registerMatchbox(currentBoard, countMenace, matchboxMap);
+    registerMatchbox(currentBoard, matchboxMap);
 
     const validMoves = getValidMoves(currentBoard);
     const countX = currentBoard.filter((cell) => cell === 'X').length;

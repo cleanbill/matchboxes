@@ -62,6 +62,15 @@ function evaluateTerminalScore(
   return null;
 }
 
+// Transposition table shared across calls. The depth is part of the key because
+// terminal scores are depth-adjusted (`10 - depth`), and the same board can be
+// reached at different depths from different root positions.
+const minimaxCache = new Map<string, number>();
+
+function serializeBoard(board: BoardState): string {
+  return board.map((cell) => cell ?? '.').join('');
+}
+
 /**
  * Perfect Minimax solver for Tic-Tac-Toe opponent
  */
@@ -72,9 +81,16 @@ export function getMinimaxMove(board: BoardState, player: Player): number {
   const opponent: Player = player === 'X' ? 'O' : 'X';
 
   function minimax(currentBoard: BoardState, isMaximizing: boolean, depth: number): number {
+    const cacheKey = `${serializeBoard(currentBoard)}|${player}|${isMaximizing ? 1 : 0}|${depth}`;
+    const cached = minimaxCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
     const { result } = evaluateGame(currentBoard);
     const terminalScore = evaluateTerminalScore(result, player, opponent, depth);
-    if (terminalScore !== null) return terminalScore;
+    if (terminalScore !== null) {
+      minimaxCache.set(cacheKey, terminalScore);
+      return terminalScore;
+    }
 
     const moves = getValidMoves(currentBoard);
     const targetPlayer = isMaximizing ? player : opponent;
@@ -87,6 +103,7 @@ export function getMinimaxMove(board: BoardState, player: Player): number {
       bestScore = isMaximizing ? Math.max(bestScore, score) : Math.min(bestScore, score);
     }
 
+    minimaxCache.set(cacheKey, bestScore);
     return bestScore;
   }
 

@@ -60,8 +60,10 @@ export interface CanonicalResult {
   canonicalId: string;
   canonicalBoard: BoardState;
   transformIndex: number; // Index into TRANSFORMS
-  transformMap: number[];        // original → canonical
-  inverseTransformMap: number[]; // canonical → original
+  // canonicalBoard[i] === board[transformMap[i]]
+  transformMap: number[];
+  // The inverse permutation (board index -> canonicalBoard index)
+  inverseTransformMap: number[];
 }
 
 /**

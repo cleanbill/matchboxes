@@ -55,14 +55,14 @@ export function useMenace() {
       if (savedBoxes) {
         setMatchboxes(JSON.parse(savedBoxes));
       } else {
-        setMatchboxes(generateMatchboxes('O'));
+        setMatchboxes(generateMatchboxes());
       }
 
       if (savedStats) {
         setStats(JSON.parse(savedStats));
       }
     } catch {
-      setMatchboxes(generateMatchboxes('O'));
+      setMatchboxes(generateMatchboxes());
     }
   }, []);
 
@@ -88,7 +88,10 @@ export function useMenace() {
 
   // Update active matchbox when board updates
   useEffect(() => {
-    if (gameResult !== null) return;
+    if (gameResult !== null) {
+      setActiveMatchboxId(null);
+      return;
+    }
     const countX = board.filter((c) => c === 'X').length;
     const countO = board.filter((c) => c === 'O').length;
     const isMenaceTurn = menacePlayer === 'O' ? countX === countO + 1 : countX === countO;
@@ -146,6 +149,9 @@ export function useMenace() {
 
   const makeMove = useCallback(
     (moveIndex: number, player: Player) => {
+      // Reject stale clicks and out-of-turn moves so callers cannot corrupt the
+      // board (the UI already prevents this, but the hook is the source of truth).
+      if (player !== currentPlayer) return;
       if (board[moveIndex] !== null || gameResult !== null) return;
 
       const newBoard = [...board];
@@ -160,7 +166,7 @@ export function useMenace() {
         handleGameEnd(newBoard, moveHistory, result, line);
       }
     },
-    [board, gameResult, moveHistory, handleGameEnd]
+    [board, currentPlayer, gameResult, moveHistory, handleGameEnd]
   );
 
   // MENACE automated turn handler
@@ -226,7 +232,7 @@ export function useMenace() {
     } catch {
       // Ignore
     }
-    const initialBoxes = generateMatchboxes(menacePlayer);
+    const initialBoxes = generateMatchboxes();
     setMatchboxes(initialBoxes);
     setStats({
       totalGames: 0,
@@ -236,13 +242,14 @@ export function useMenace() {
       winRateHistory: [],
     });
     resetGame();
-  }, [menacePlayer, resetGame]);
+  }, [resetGame]);
 
   // Fast Batch Training Loop
   const runAutoTrain = useCallback(
     async (numGames: number, opponentType: 'RANDOM' | 'PERFECT' | 'SELF') => {
       setIsAutoTraining(true);
       autoTrainRef.current = true;
+      setTrainingProgress({ current: 0, total: numGames });
       let currentBoxes = { ...matchboxes };
 
       let currentWins = stats.menaceWins;
@@ -250,6 +257,8 @@ export function useMenace() {
       let currentDraws = stats.draws;
       let total = stats.totalGames;
       const historyPoints = [...stats.winRateHistory];
+      let lastHistoryGame = historyPoints[historyPoints.length - 1]?.game ?? -1;
+      let completed = 0;
 
       for (let i = 1; i <= numGames; i++) {
         if (!autoTrainRef.current) break;
@@ -308,6 +317,7 @@ export function useMenace() {
         currentBoxes = reinforceMatchboxes(simHistory, simResult, menacePlayer, currentBoxes);
 
         total += 1;
+        completed += 1;
         if (simResult === menacePlayer) currentWins += 1;
         else if (simResult === 'DRAW') currentDraws += 1;
         else currentOpponentWins += 1;
@@ -316,12 +326,13 @@ export function useMenace() {
           const winRate = Math.round((currentWins / total) * 100);
           const drawRate = Math.round((currentDraws / total) * 100);
           historyPoints.push({ game: total, menaceWinRate: winRate, drawRate });
+          lastHistoryGame = total;
         }
 
         const stepInterval = Math.max(25, Math.floor(numGames / 100));
         if (i % stepInterval === 0 || i === numGames) {
           setMatchboxes(currentBoxes);
-          setTrainingProgress({ current: i, total: numGames });
+          setTrainingProgress({ current: completed, total: numGames });
           setStats({
             totalGames: total,
             menaceWins: currentWins,
@@ -333,7 +344,22 @@ export function useMenace() {
         }
       }
 
+      // Always commit the final state, even if training was stopped early.
+      if (completed > 0 && total !== lastHistoryGame) {
+        const winRate = Math.round((currentWins / total) * 100);
+        const drawRate = Math.round((currentDraws / total) * 100);
+        historyPoints.push({ game: total, menaceWinRate: winRate, drawRate });
+      }
+
       setMatchboxes(currentBoxes);
+      setTrainingProgress({ current: completed, total: numGames });
+      setStats({
+        totalGames: total,
+        menaceWins: currentWins,
+        opponentWins: currentOpponentWins,
+        draws: currentDraws,
+        winRateHistory: historyPoints.slice(-50),
+      });
       setIsAutoTraining(false);
       resetGame();
     },

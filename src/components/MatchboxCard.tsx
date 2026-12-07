@@ -63,7 +63,7 @@ export const MatchboxCard: React.FC<MatchboxCardProps> = ({ matchbox, isActive }
               <div
                 key={idx}
                 className={`
-                  relative flex items-center justify-center rounded text-[10px] font-bold font-mono leading-none overflow-hidden
+                  relative flex items-center justify-center rounded text-[10px] font-bold font-mono leading-none
                   ${
                     cell === 'X'
                       ? 'bg-cyan-950/80 text-cyan-400 border border-cyan-800/50'

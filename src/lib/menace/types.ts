@@ -7,7 +7,7 @@ export type GameResult = 'X' | 'O' | 'DRAW' | null;
 export interface Matchbox {
   id: string; // Canonical board state string key, e.g., "O........"
   canonicalBoard: BoardState;
-  turn: number; // Turn number when MENACE plays (1, 3, 5, 7)
+  turn: number; // Ply number (marks on the board + 1), 1..9
   beads: Record<number, number>; // Map cell index (0..8) -> bead count
   totalBeads: number;
   stats: {
@@ -36,9 +36,9 @@ export interface GameStats {
 }
 
 export interface SymmetryTransform {
-  // Map index from original board to canonical board
+  // transformed[i] = original[map[i]] (canonical index -> original index)
   map: number[];
-  // Inverse map from canonical board back to original board
+  // Inverse permutation (original index -> canonical index)
   inverseMap: number[];
   name: string;
 }

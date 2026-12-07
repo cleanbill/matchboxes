@@ -14,7 +14,7 @@ import { generateMatchboxes } from '../menace/matchboxGenerator';
 let cachedMatchboxesJSON: string;
 
 beforeAll(() => {
-  cachedMatchboxesJSON = JSON.stringify(generateMatchboxes('O'));
+  cachedMatchboxesJSON = JSON.stringify(generateMatchboxes());
 });
 
 beforeEach(() => {
@@ -142,7 +142,7 @@ describe('useMenace', () => {
 
     it('persists stats to localStorage after a game ends', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]); // X wins row 1
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]); // X wins row 1
       const stored = JSON.parse(localStorage.getItem('MENACE_STATS_V2') ?? 'null');
       expect(stored).not.toBeNull();
       expect(stored.totalGames).toBe(1);
@@ -173,7 +173,7 @@ describe('useMenace', () => {
 
     it('ignores moves after the game has ended', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       const snapshot = [...result.current.board];
       act(() => { result.current.makeMove(3, 'O'); });
       expect(result.current.board).toEqual(snapshot);
@@ -181,26 +181,33 @@ describe('useMenace', () => {
 
     it('sets gameResult when X wins a row', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.gameResult).toBe('X');
     });
 
     it('sets winningLine when X wins', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.winningLine).toEqual([0, 1, 2]);
+    });
+
+    it('ignores a move made out of turn', async () => {
+      const { result } = await setupHook();
+      act(() => { result.current.makeMove(0, 'O'); }); // X starts
+      expect(result.current.board).toEqual(createEmptyBoard());
+      expect(result.current.currentPlayer).toBe('X');
     });
 
     it('sets gameResult when O wins a column', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'O'], [3, 'O'], [6, 'O']]);
+      makeMoves(result, [[0, 'X'], [1, 'O'], [2, 'X'], [4, 'O'], [3, 'X'], [7, 'O']]);
       expect(result.current.gameResult).toBe('O');
-      expect(result.current.winningLine).toEqual([0, 3, 6]);
+      expect(result.current.winningLine).toEqual([1, 4, 7]);
     });
 
     it('sets gameResult when X wins on a diagonal', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [4, 'X'], [8, 'X']]);
+      makeMoves(result, [[0, 'X'], [1, 'O'], [4, 'X'], [2, 'O'], [8, 'X']]);
       expect(result.current.gameResult).toBe('X');
       expect(result.current.winningLine).toEqual([0, 4, 8]);
     });
@@ -210,8 +217,8 @@ describe('useMenace', () => {
       const { result } = await setupHook();
       makeMoves(result, [
         [0, 'X'], [1, 'O'], [2, 'X'],
-        [3, 'O'], [4, 'O'], [5, 'X'],
-        [6, 'X'], [7, 'X'], [8, 'O'],
+        [3, 'O'], [5, 'X'], [4, 'O'],
+        [6, 'X'], [8, 'O'], [7, 'X'],
       ]);
       expect(result.current.gameResult).toBe('DRAW');
     });
@@ -222,20 +229,20 @@ describe('useMenace', () => {
   describe('stats', () => {
     it('increments totalGames by 1 after a game ends', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.stats.totalGames).toBe(1);
     });
 
     it('increments opponentWins when human (X) beats MENACE (O)', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.stats.opponentWins).toBe(1);
       expect(result.current.stats.menaceWins).toBe(0);
     });
 
     it('increments menaceWins when MENACE (O) wins', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'O'], [3, 'O'], [6, 'O']]);
+      makeMoves(result, [[0, 'X'], [1, 'O'], [2, 'X'], [4, 'O'], [3, 'X'], [7, 'O']]);
       expect(result.current.stats.menaceWins).toBe(1);
       expect(result.current.stats.opponentWins).toBe(0);
     });
@@ -244,15 +251,15 @@ describe('useMenace', () => {
       const { result } = await setupHook();
       makeMoves(result, [
         [0, 'X'], [1, 'O'], [2, 'X'],
-        [3, 'O'], [4, 'O'], [5, 'X'],
-        [6, 'X'], [7, 'X'], [8, 'O'],
+        [3, 'O'], [5, 'X'], [4, 'O'],
+        [6, 'X'], [8, 'O'], [7, 'X'],
       ]);
       expect(result.current.stats.draws).toBe(1);
     });
 
     it('appends a winRateHistory entry on the first game', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.stats.winRateHistory).toHaveLength(1);
       expect(result.current.stats.winRateHistory[0].game).toBe(1);
     });
@@ -260,9 +267,9 @@ describe('useMenace', () => {
     it('accumulates correctly across multiple sequential games', async () => {
       const { result } = await setupHook();
 
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]); // game 1: X wins
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]); // game 1: X wins
       act(() => { result.current.resetGame(); });
-      makeMoves(result, [[0, 'O'], [3, 'O'], [6, 'O']]); // game 2: O wins
+      makeMoves(result, [[0, 'X'], [1, 'O'], [2, 'X'], [4, 'O'], [3, 'X'], [7, 'O']]); // game 2: O wins
 
       expect(result.current.stats.totalGames).toBe(2);
       expect(result.current.stats.opponentWins).toBe(1);
@@ -289,21 +296,21 @@ describe('useMenace', () => {
 
     it('clears gameResult', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       act(() => { result.current.resetGame(); });
       expect(result.current.gameResult).toBeNull();
     });
 
     it('clears winningLine', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       act(() => { result.current.resetGame(); });
       expect(result.current.winningLine).toBeNull();
     });
 
     it('does NOT reset stats', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       act(() => { result.current.resetGame(); });
       expect(result.current.stats.totalGames).toBe(1);
     });
@@ -314,7 +321,7 @@ describe('useMenace', () => {
   describe('resetMatchboxes', () => {
     it('resets stats to zero', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       act(() => { result.current.resetMatchboxes(); });
       expect(result.current.stats.totalGames).toBe(0);
       expect(result.current.stats.menaceWins).toBe(0);
@@ -330,7 +337,7 @@ describe('useMenace', () => {
 
     it('removes stats from localStorage (totalGames=0 prevents re-save)', async () => {
       const { result } = await setupHook();
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       // Verify stats are persisted before reset
       expect(
         JSON.parse(localStorage.getItem('MENACE_STATS_V2') ?? 'null')?.totalGames
@@ -378,7 +385,7 @@ describe('useMenace', () => {
     it('does NOT auto-play when the game is already over', async () => {
       const { result } = await setupHook();
 
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]); // X wins
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]); // X wins
       expect(result.current.gameResult).toBe('X');
 
       const snapshot = [...result.current.board];
@@ -403,13 +410,19 @@ describe('useMenace', () => {
       expect(result.current.activeMatchboxId).toHaveLength(9);
     });
 
-    it('is null once the game ends', async () => {
+    it('is cleared when the human wins', async () => {
       const { result } = await setupHook();
 
-      makeMoves(result, [[0, 'X'], [1, 'X'], [2, 'X']]);
+      makeMoves(result, [[0, 'X'], [3, 'O'], [1, 'X'], [4, 'O'], [2, 'X']]);
       expect(result.current.gameResult).toBe('X');
-      // After win, gameResult!==null → activeMatchboxId effect exits early.
-      // The previous render had 2 X pieces → not MENACE's turn → null was set then.
+      expect(result.current.activeMatchboxId).toBeNull();
+    });
+
+    it('is cleared when MENACE wins (the active box was set on its turn)', async () => {
+      const { result } = await setupHook();
+
+      makeMoves(result, [[0, 'X'], [1, 'O'], [2, 'X'], [4, 'O'], [3, 'X'], [7, 'O']]);
+      expect(result.current.gameResult).toBe('O');
       expect(result.current.activeMatchboxId).toBeNull();
     });
   });
@@ -503,7 +516,12 @@ describe('useMenace', () => {
       await trainPromise;
 
       expect(result.current.isAutoTraining).toBe(false);
+      expect(result.current.stats.totalGames).toBeGreaterThan(0);
       expect(result.current.stats.totalGames).toBeLessThan(10_000);
+      // Final stats are committed even when the loop is cancelled mid-run.
+      expect(result.current.stats.winRateHistory.at(-1)?.game).toBe(
+        result.current.stats.totalGames
+      );
     });
   });
 });

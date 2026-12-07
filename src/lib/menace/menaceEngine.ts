@@ -10,11 +10,43 @@ export interface SelectMoveResult {
 }
 
 /**
+ * Picks a uniformly random legal move, returning both the actual board index and
+ * the canonical index so the move can still be recorded and reinforced.
+ */
+function selectRandomLegalMove(
+  board: BoardState,
+  canonicalId: string,
+  transformMap: number[]
+): SelectMoveResult {
+  const validMoves = getValidMoves(board);
+  if (validMoves.length === 0) {
+    return {
+      matchboxId: canonicalId,
+      canonicalMoveIndex: 0,
+      actualBoardMoveIndex: 0,
+      resigned: true,
+    };
+  }
+
+  const actualMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+  return {
+    matchboxId: canonicalId,
+    canonicalMoveIndex: transformMap.indexOf(actualMove),
+    actualBoardMoveIndex: actualMove,
+    resigned: false,
+  };
+}
+
+/**
  * Selects a move for MENACE given the current board state and matchbox repository.
  * 1. Converts current board to canonical state.
  * 2. Fetches corresponding matchbox.
  * 3. Draws a random bead proportional to bead counts for available moves.
  * 4. Translates canonical move back to the actual board layout.
+ *
+ * If a matchbox has no beads left (e.g. legacy data from before bead counts were
+ * floored at 1), it explores uniformly instead of resigning. This lets the box
+ * recover through reinforcement instead of becoming permanently dead.
  */
 export function selectMenaceMove(
   board: BoardState,
@@ -25,14 +57,7 @@ export function selectMenaceMove(
 
   if (!matchbox) {
     // Fallback if matchbox not found (e.g. unexpected board state)
-    const validMoves = getValidMoves(board);
-    const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
-    return {
-      matchboxId: canonicalId,
-      canonicalMoveIndex: randomMove,
-      actualBoardMoveIndex: randomMove,
-      resigned: false,
-    };
+    return selectRandomLegalMove(board, canonicalId, transformMap);
   }
 
   // Calculate total beads currently available
@@ -42,16 +67,9 @@ export function selectMenaceMove(
 
   const currentTotalBeads = availableMoves.reduce((sum, idx) => sum + matchbox.beads[idx], 0);
 
-  // If no beads remain, MENACE must resign
+  // No beads left: explore uniformly so the matchbox can be reinforced again.
   if (currentTotalBeads <= 0 || availableMoves.length === 0) {
-    const validMoves = getValidMoves(board);
-    const fallbackMove = validMoves[0] ?? 0;
-    return {
-      matchboxId: canonicalId,
-      canonicalMoveIndex: fallbackMove,
-      actualBoardMoveIndex: canonicalMoveToActualMove(fallbackMove, transformMap),
-      resigned: true,
-    };
+    return selectRandomLegalMove(board, canonicalId, transformMap);
   }
 
   // Roulette-wheel selection based on bead counts
@@ -94,6 +112,9 @@ function getOutcomeReward(result: GameResult, player: Player) {
  * - MENACE Wins: +3 beads of chosen color to each matchbox used
  * - Draw: +1 bead of chosen color to each matchbox used
  * - MENACE Loses: -1 bead of chosen color from each matchbox used
+ *
+ * Bead counts are floored at 1 so a matchbox can always be drawn from again.
+ * (An empty box would resign forever and could never be reinforced.)
  */
 export function reinforceMatchboxes(
   gameHistory: MoveRecord[],
@@ -109,7 +130,9 @@ export function reinforceMatchboxes(
     if (!matchbox) continue;
 
     const currentCount = matchbox.beads[record.moveIndex] ?? 0;
-    const newCount = Math.max(0, currentCount + reward);
+    // Keep at least one bead so a matchbox can never become permanently dead.
+    // An empty box would always resign and therefore could never be reinforced.
+    const newCount = Math.max(1, currentCount + reward);
 
     const newBeads = {
       ...matchbox.beads,
@@ -118,14 +141,12 @@ export function reinforceMatchboxes(
 
     let newTotalBeads = Object.values(newBeads).reduce((a, b) => a + b, 0);
 
-    // Normalization / Decay: Prevent unbounded growth
-    // If the total beads in the matchbox exceeds 500, scale down all bead counts
-    // by 20% while ensuring they don't drop below 1 unless they were already 0.
+    // Normalization / Decay: Prevent unbounded growth.
+    // If the total beads in the matchbox exceeds 500, scale all bead counts down
+    // by 20%, keeping every move at a minimum of 1 bead.
     if (newTotalBeads > 500) {
       for (const moveIdx in newBeads) {
-        if (newBeads[moveIdx] > 0) {
-          newBeads[moveIdx] = Math.max(1, Math.floor(newBeads[moveIdx] * 0.8));
-        }
+        newBeads[moveIdx] = Math.max(1, Math.floor(newBeads[moveIdx] * 0.8));
       }
       newTotalBeads = Object.values(newBeads).reduce((a, b) => a + b, 0);
     }

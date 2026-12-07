@@ -125,7 +125,7 @@ export const TrainingPanel: React.FC<TrainingPanelProps> = ({
         </span>
         <button
           onClick={() => {
-            if (confirm('Reset MENACE back to initial Donald Michie 1961 bead weights?')) {
+            if (confirm('Reset MENACE back to its initial bead weights and clear all statistics?')) {
               onResetMatchboxes();
             }
           }}

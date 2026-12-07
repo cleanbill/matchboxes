@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { selectMenaceMove, reinforceMatchboxes } from './menaceEngine';
 import { generateMatchboxes } from './matchboxGenerator';
-import { createEmptyBoard, evaluateGame, getRandomMove } from './boardUtils';
+import { createEmptyBoard, evaluateGame, getMinimaxMove, getRandomMove } from './boardUtils';
 import { getCanonicalRepresentation } from './symmetry';
 import { BoardState, GameResult, Matchbox, MoveRecord, Player } from './types';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function freshBoxes() {
-  return generateMatchboxes('O');
+  return generateMatchboxes();
 }
 
 /** Play a single full simulated game and return { result, history, updatedMatchboxes } */
@@ -82,7 +82,7 @@ describe('selectMenaceMove', () => {
     }
   });
 
-  it('returns resigned:true when the relevant matchbox has all beads drained', () => {
+  it('explores a legal move instead of resigning when a matchbox is fully drained', () => {
     const boxes = freshBoxes();
     // Use a known board state where it's O's turn: X at centre
     const b: BoardState = [...createEmptyBoard()];
@@ -99,7 +99,21 @@ describe('selectMenaceMove', () => {
     const drainingBoxes = { ...boxes, [canonicalId]: emptyBox };
 
     const result = selectMenaceMove(b, drainingBoxes);
-    expect(result.resigned).toBe(true);
+    expect(result.resigned).toBe(false);
+    expect(b[result.actualBoardMoveIndex]).toBeNull();
+  });
+
+  it('returns a canonical move index that maps back to the chosen actual move', () => {
+    const boxes = freshBoxes();
+    const b: BoardState = [...createEmptyBoard()];
+    b[0] = 'X'; // asymmetric board so canonicalisation may rotate/reflect
+
+    const { transformMap } = getCanonicalRepresentation(b);
+    for (let i = 0; i < 20; i++) {
+      const result = selectMenaceMove(b, boxes);
+      expect(transformMap[result.canonicalMoveIndex]).toBe(result.actualBoardMoveIndex);
+      expect(b[result.actualBoardMoveIndex]).toBeNull();
+    }
   });
 });
 
@@ -140,15 +154,32 @@ describe('reinforceMatchboxes', () => {
     expect(updated[id].beads[moveIdx]).toBe(Math.max(0, before - 1));
   });
 
-  it('bead count never goes below 0', () => {
+  it('never drops a bead below 1, so matchboxes cannot become permanently dead', () => {
+    const boxes = freshBoxes();
+    const { id, moveIdx } = firstBox(boxes);
+
+    let updated = boxes;
+    for (let i = 0; i < 20; i++) {
+      updated = reinforceMatchboxes([makeRecord(id, moveIdx)], 'X', 'O', updated);
+    }
+
+    expect(updated[id].beads[moveIdx]).toBe(1);
+    expect(updated[id].totalBeads).toBeGreaterThan(0);
+  });
+
+  it('recovers a legacy zero-bead move when it is reinforced again', () => {
     const boxes = freshBoxes();
     const { id, moveIdx } = firstBox(boxes);
     const drainedBoxes = {
       ...boxes,
       [id]: { ...boxes[id], beads: { ...boxes[id].beads, [moveIdx]: 0 } },
     };
-    const updated = reinforceMatchboxes([makeRecord(id, moveIdx)], 'X', 'O', drainedBoxes);
-    expect(updated[id].beads[moveIdx]).toBe(0);
+
+    const afterLoss = reinforceMatchboxes([makeRecord(id, moveIdx)], 'X', 'O', drainedBoxes);
+    expect(afterLoss[id].beads[moveIdx]).toBe(1);
+
+    const afterWin = reinforceMatchboxes([makeRecord(id, moveIdx)], 'O', 'O', drainedBoxes);
+    expect(afterWin[id].beads[moveIdx]).toBe(3);
   });
 
   it('increments timesAccessed on each used matchbox', () => {
@@ -189,6 +220,40 @@ describe('MENACE integration', () => {
 
       // After enough training vs random, MENACE should win/draw well above a baseline
       expect(winsOrDraws / GAMES).toBeGreaterThan(0.4);
+    }
+  );
+
+  it(
+    'trains towards draws against perfect play without draining matchboxes',
+    { timeout: 60_000 },
+    () => {
+      let boxes = freshBoxes();
+      const GAMES = 3000;
+      const perfectX = (b: BoardState) => getMinimaxMove(b, 'X');
+
+      for (let i = 0; i < GAMES; i++) {
+        const { matchboxes } = simulateGame(boxes, perfectX);
+        boxes = matchboxes;
+      }
+
+      // Regression: matchboxes used to drain to zero and resign forever, so a
+      // perfect opponent produced 100% losses. Every move must keep >= 1 bead.
+      const deadBoxes = Object.values(boxes).filter((box) => box.totalBeads <= 0);
+      expect(deadBoxes).toHaveLength(0);
+      for (const box of Object.values(boxes)) {
+        for (const count of Object.values(box.beads)) {
+          expect(count).toBeGreaterThanOrEqual(1);
+        }
+      }
+
+      // MENACE (O) should now draw most games against perfect X rather than lose.
+      let nonLosses = 0;
+      const EVAL_GAMES = 300;
+      for (let i = 0; i < EVAL_GAMES; i++) {
+        const { result } = simulateGame(boxes, perfectX);
+        if (result === 'O' || result === 'DRAW') nonLosses++;
+      }
+      expect(nonLosses / EVAL_GAMES).toBeGreaterThan(0.6);
     }
   );
 

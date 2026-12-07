@@ -19,6 +19,10 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ stats }) => {
   const winPercentage = totalGames > 0 ? Math.round((menaceWins / totalGames) * 100) : 0;
   const drawPercentage = totalGames > 0 ? Math.round((draws / totalGames) * 100) : 0;
   const lossPercentage = totalGames > 0 ? Math.round((opponentWins / totalGames) * 100) : 0;
+  // Round the combined rate directly: adding the two rounded percentages can
+  // exceed 100% (e.g. 50.5% + 50.5% rounds to 102%).
+  const unbeatenPercentage =
+    totalGames > 0 ? Math.round(((menaceWins + draws) / totalGames) * 100) : 0;
 
   return (
     <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl p-5 shadow-2xl shadow-cyan-950/20 flex flex-col gap-5">
@@ -63,7 +67,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ stats }) => {
         <div className="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800 flex flex-col">
           <span className="text-xs font-medium text-slate-400">Unbeaten Rate</span>
           <span className="text-2xl font-black text-cyan-400 mt-1 font-mono">
-            {winPercentage + drawPercentage}%
+            {unbeatenPercentage}%
           </span>
           <span className="text-[11px] text-cyan-500/80 mt-0.5 font-mono">Wins + Draws</span>
         </div>

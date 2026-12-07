@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateMatchboxes, getInitialBeadCount } from './matchboxGenerator';
+import { INITIAL_BEADS_PER_MOVE, generateMatchboxes, getInitialBeadCount } from './matchboxGenerator';
 import { evaluateGame } from './boardUtils';
 import { stringToBoard } from './symmetry';
 
@@ -7,12 +7,8 @@ import { stringToBoard } from './symmetry';
 
 describe('getInitialBeadCount', () => {
   it('returns a flat initial bead count of 4 for equal early exploration', () => {
-    expect(getInitialBeadCount(1)).toBe(4);
-    expect(getInitialBeadCount(2)).toBe(4);
-    expect(getInitialBeadCount(3)).toBe(4);
-    expect(getInitialBeadCount(4)).toBe(4);
-    expect(getInitialBeadCount(5)).toBe(4);
-    expect(getInitialBeadCount(99)).toBe(4);
+    expect(INITIAL_BEADS_PER_MOVE).toBe(4);
+    expect(getInitialBeadCount()).toBe(4);
   });
 });
 
@@ -20,7 +16,7 @@ describe('getInitialBeadCount', () => {
 
 describe('generateMatchboxes', () => {
   // Generate once and share across tests
-  const matchboxes = generateMatchboxes('O');
+  const matchboxes = generateMatchboxes();
   const entries = Object.entries(matchboxes);
 
   it('generates a non-empty set of matchboxes', () => {
@@ -57,9 +53,12 @@ describe('generateMatchboxes', () => {
     }
   });
 
-  it('also generates matchboxes when MENACE plays as X', () => {
-    const asX = generateMatchboxes('X');
-    expect(Object.keys(asX).length).toBeGreaterThan(0);
+  it('generates the 627 canonical non-terminal positions (both turn parities)', () => {
+    expect(entries.length).toBe(627);
+
+    // MENACE plays as O in human-vs-MENACE, so only the even-ply boxes are used.
+    const menaceTurnBoxes = entries.filter(([, box]) => box.turn % 2 === 0);
+    expect(menaceTurnBoxes.length).toBe(289);
   });
 
   it('each matchbox id matches its canonicalBoard string', () => {
